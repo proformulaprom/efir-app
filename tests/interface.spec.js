@@ -1,0 +1,37 @@
+const {test,expect}=require('@playwright/test');
+const glyphs=["<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4M12 8h.01\"/>","<path d=\"M10 2h4l1 3 3 1 3-1 2 4-2 2v2l2 2-2 4-3-1-3 1-1 3h-4l-1-3-3-1-3 1-2-4 2-2v-2L1 9l2-4 3 1 3-1z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>","<rect x=\"3\" y=\"4\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M8 2v4M16 2v4M7 22v-3a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v3\"/><circle cx=\"12\" cy=\"10\" r=\"3\"/>","<path d=\"m12 2 10 5.5v9L12 22 2 16.5v-9L12 2zM2 7.5 12 13l10-5.5M12 13v9\"/>","<path d=\"M3 21h18M5 21V5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v16M14 9h4a2 2 0 0 1 2 2v10M9 17v4\"/>","<path d=\"M6 3h12v18l-6-4-6 4z\"/>","<path d=\"M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l4 2\"/>","<path d=\"M12 5v14M5 12h14\"/>"];
+test('interface and approved icons',async({page,context},info)=>{
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('http://127.0.0.1:8080/');
+ await expect(page.locator('#orb')).toBeVisible();
+ await expect(page.locator('#chat .msg')).toHaveCount(3,{timeout:9000});
+ await expect(page.locator('#chat .msg')).toHaveText(['Вітаю!','Я ЕФІР, ваш персональний технолог.','Чим можу вам допомогти?']);
+ await expect(page.locator('.actions')).toHaveCount(0);
+ const orb=await page.locator('#orb').boundingBox();expect(Math.abs(orb.width-orb.height)).toBeLessThan(1);
+ await page.screenshot({path:info.outputPath('home.png'),animations:'disabled'});
+ await page.locator('#plus').click();await expect(page.locator('#popup button')).toHaveCount(4);await expect(page.locator('#popup')).toBeVisible();
+ const boxes=await page.locator('#popup button').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().y));expect(boxes.every((y,i)=>!i||y>boxes[i-1])).toBeTruthy();
+ await page.locator('#plus').click();await expect(page.locator('#popup')).toBeHidden();
+ await page.locator('#input').fill('Тест');await expect(page.locator('#send')).toHaveAttribute('aria-label','Надіслати');await page.locator('#send').click();
+ await expect(page.locator('.user')).toHaveText('Тест');await expect(page.locator('.answer')).toBeVisible();await expect(page.locator('#send')).toHaveAttribute('aria-label','Мікрофон');
+ await expect(page.locator('.actions button')).toHaveCount(5);
+ await expect(page.locator('[aria-label="Поділитися"] path')).toHaveAttribute('d','M12 16V3M7 8l5-5 5 5M5 12H3v9h18v-9h-2');
+ await page.getByRole('button',{name:'Подобається',exact:true}).click();await expect(page.getByRole('button',{name:'Подобається',exact:true})).toHaveCSS('background-color','rgb(220, 235, 230)');
+ await page.getByRole('button',{name:'Не подобається',exact:true}).click();await expect(page.getByRole('button',{name:'Не подобається',exact:true})).toHaveCSS('background-color','rgb(220, 235, 230)');
+ await context.grantPermissions(['clipboard-read','clipboard-write']);await page.getByRole('button',{name:'Копіювати'}).click();await expect(page.locator('#notice')).toHaveText('Скопійовано');
+ await page.locator('#menu').click();await expect(page.locator('#drawer')).toBeVisible();await expect(page.locator('#drawer')).toHaveCSS('transform','matrix(1, 0, 0, 1, 0, 0)');
+ const actual=await page.locator('#drawer button svg').evaluateAll(es=>es.map(e=>e.innerHTML));expect(actual).toEqual(glyphs);
+ await page.screenshot({path:info.outputPath('menu.png'),animations:'disabled'});
+ await page.locator('#shade').click({position:{x:page.viewportSize().width-10,y:100}});await expect(page.locator('#drawer')).toBeHidden();
+ await page.locator('#menu').click();await page.getByRole('button',{name:'Нова консультація'}).click();await expect(page.locator('.user')).toHaveCount(0);
+ expect(errors).toEqual([]);
+});
+test('touch drawer follows finger',async({page,context},info)=>{
+ test.skip(info.project.name==='desktop','touch devices only');
+ await page.goto('http://127.0.0.1:8080/');const c=await context.newCDPSession(page);
+ const touch=async(type,x)=>c.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y:180}]});
+ await touch('touchStart',25);await touch('touchMove',100);await touch('touchMove',150);
+ await expect(page.locator('#drawer')).toBeVisible();const mid=await page.locator('#shade').evaluate(e=>Number(e.style.opacity));expect(mid).toBeGreaterThan(0);expect(mid).toBeLessThan(1);
+ await touch('touchMove',240);await touch('touchEnd',0);await expect(page.locator('#drawer')).toHaveCSS('transform','matrix(1, 0, 0, 1, 0, 0)');
+ await touch('touchStart',240);await touch('touchMove',150);await touch('touchMove',35);await touch('touchEnd',0);await expect(page.locator('#drawer')).toBeHidden();
+});

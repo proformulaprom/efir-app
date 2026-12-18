@@ -58,3 +58,25 @@ test('approved layout and attachment motion',async({page})=>{
  await expect(page.locator('#popup')).toHaveCSS('animation-duration','0.24s');
  await expect(page.locator('#popup')).toBeHidden();
 });
+
+test('voice input and playback with simulated browser speech',async({page})=>{
+ await page.addInitScript(()=>{
+  class Recognition{start(){window.activeRecognition=this}stop(){this.onend?.()}abort(){this.onend?.()}}
+  Object.defineProperty(window,'SpeechRecognition',{value:Recognition,configurable:true});
+  Object.defineProperty(window,'speechSynthesis',{value:{getVoices:()=>[],speak:u=>{window.lastUtterance=u},cancel:()=>{}},configurable:true});
+ });
+ await page.goto('http://127.0.0.1:8080/');
+ await page.locator('#send').click();
+ await expect(page.locator('#send')).toHaveAttribute('aria-label','Зупинити запис');
+ await page.evaluate(()=>window.activeRecognition.onresult({results:[Object.assign([{transcript:'Тест голосу'}],{isFinal:true})]}));
+ await expect(page.locator('#input')).toHaveValue('Тест голосу');
+ await page.locator('#send').click();
+ await expect(page.locator('#send')).toHaveAttribute('aria-label','Надіслати');
+ await page.locator('#send').click();
+ await expect(page.locator('.user')).toHaveText('Тест голосу');
+ await page.getByRole('button',{name:'Озвучити',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Зупинити озвучення'})).toBeVisible();
+ expect(await page.evaluate(()=>window.lastUtterance.text)).toContain('Повідомлення отримано');
+ await page.getByRole('button',{name:'Зупинити озвучення'}).click();
+ await expect(page.getByRole('button',{name:'Озвучити',exact:true})).toBeVisible();
+});

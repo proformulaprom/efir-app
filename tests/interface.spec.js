@@ -20,7 +20,7 @@ test('interface and approved icons',async({page,context},info)=>{
  await page.getByRole('button',{name:'Не подобається',exact:true}).click();await expect(page.getByRole('button',{name:'Не подобається',exact:true})).toHaveCSS('background-color','rgb(220, 235, 230)');
  await context.grantPermissions(['clipboard-read','clipboard-write']);await page.getByRole('button',{name:'Копіювати'}).click();await expect(page.locator('#notice')).toHaveText('Скопійовано');
  await page.locator('#menu').click();await expect(page.locator('#drawer')).toBeVisible();await expect(page.locator('#drawer')).toHaveCSS('transform','matrix(1, 0, 0, 1, 0, 0)');
- const actual=await page.locator('#drawer button svg').evaluateAll(es=>es.map(e=>e.innerHTML));expect(actual).toEqual(glyphs);
+ const actual=await page.locator('#drawer button svg').evaluateAll(es=>es.map(e=>e.innerHTML));const expected=await page.evaluate(items=>items.map(markup=>{const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.innerHTML=markup;return svg.innerHTML;}),glyphs);expect(actual).toEqual(expected);
  await page.screenshot({path:info.outputPath('menu.png'),animations:'disabled'});
  await page.locator('#shade').click({position:{x:page.viewportSize().width-10,y:100}});await expect(page.locator('#drawer')).toBeHidden();
  await page.locator('#menu').click();await page.getByRole('button',{name:'Нова консультація'}).click();await expect(page.locator('.user')).toHaveCount(0);

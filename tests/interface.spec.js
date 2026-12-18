@@ -35,3 +35,26 @@ test('touch drawer follows finger',async({page,context},info)=>{
  await touch('touchMove',240);await touch('touchEnd',0);await expect(page.locator('#drawer')).toHaveCSS('transform','matrix(1, 0, 0, 1, 0, 0)');
  await touch('touchStart',240);await touch('touchMove',150);await touch('touchMove',35);await touch('touchEnd',0);await expect(page.locator('#drawer')).toBeHidden();
 });
+
+test('approved layout and attachment motion',async({page})=>{
+ await page.goto('http://127.0.0.1:8080/');
+ await expect(page.locator('#chat .msg')).toHaveCount(3,{timeout:9000});
+ await expect(page.locator('#orb')).toHaveCSS('opacity','1');
+ const v=page.viewportSize(), orb=await page.locator('#orb').boundingBox(), chat=await page.locator('#chat').boundingBox(), composer=await page.locator('.composer').boundingBox();
+ expect(Math.abs(orb.width-orb.height)).toBeLessThan(1);
+ expect(Math.abs(orb.x+orb.width/2-v.width/2)).toBeLessThan(2);
+ expect(Math.abs(orb.y+orb.height/2-v.height*.27)).toBeLessThan(2);
+ expect(orb.y+orb.height).toBeLessThan(chat.y);
+ expect(chat.y+chat.height).toBeLessThanOrEqual(composer.y);
+ expect(composer.width).toBeLessThanOrEqual(600);
+ expect(Math.abs(composer.x+composer.width/2-v.width/2)).toBeLessThan(2);
+ for(const id of ['plus','send']){const b=await page.locator('#'+id).boundingBox();expect(b.width).toBe(42);expect(b.height).toBe(42);await expect(page.locator('#'+id)).toHaveCSS('border-radius','50%');}
+ await page.locator('#plus').click();
+ await expect(page.locator('#popup')).toHaveCSS('animation-duration','0.336s');
+ await expect(page.locator('#popup')).toHaveCSS('opacity','1');
+ const p=await page.locator('#popup').boundingBox();
+ expect(p.x).toBeGreaterThanOrEqual(0);expect(p.x+p.width).toBeLessThanOrEqual(v.width);expect(p.y).toBeGreaterThanOrEqual(0);expect(p.y+p.height).toBeLessThanOrEqual(composer.y);
+ await page.locator('#plus').click();
+ await expect(page.locator('#popup')).toHaveCSS('animation-duration','0.24s');
+ await expect(page.locator('#popup')).toBeHidden();
+});

@@ -63,7 +63,8 @@ test('voice input and playback with simulated browser speech',async({page})=>{
  await page.addInitScript(()=>{
   class Recognition{start(){window.activeRecognition=this}stop(){this.onend?.()}abort(){this.onend?.()}}
   Object.defineProperty(window,'SpeechRecognition',{value:Recognition,configurable:true});
-  Object.defineProperty(window,'speechSynthesis',{value:{getVoices:()=>[],speak:u=>{window.lastUtterance=u},cancel:()=>{}},configurable:true});
+  Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class {constructor(text){this.text=text}},configurable:true});
+  Object.defineProperty(window,'speechSynthesis',{value:{getVoices:()=>[{name:'Test Ukrainian',lang:'uk-UA',voiceURI:'test-uk',default:true}],speak:u=>{window.lastUtterance=u},cancel:()=>{}},configurable:true});
  });
  await page.goto('http://127.0.0.1:8080/');
  await page.locator('#send').click();
@@ -80,3 +81,5 @@ test('voice input and playback with simulated browser speech',async({page})=>{
  await page.getByRole('button',{name:'Зупинити озвучення'}).click();
  await expect(page.getByRole('button',{name:'Озвучити',exact:true})).toBeVisible();
 });
+
+test('missing Ukrainian voice never plays wrong language',async({page})=>{await page.addInitScript(()=>{Object.defineProperty(window,'speechSynthesis',{value:{getVoices:()=>[{lang:'ru-RU',name:'Russian'}],speak:()=>{window.unexpectedSpeech=true},cancel:()=>{}},configurable:true})});await page.goto('http://127.0.0.1:8080/');await page.locator('#input').fill('Тест');await page.locator('#send').click();await page.getByRole('button',{name:'Озвучити',exact:true}).click();await expect(page.locator('#notice')).toContainText('Голос цієї мови недоступний');expect(await page.evaluate(()=>!!window.unexpectedSpeech)).toBe(false);await expect(page.getByRole('button',{name:'Озвучити',exact:true})).toBeVisible()});

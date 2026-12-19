@@ -4,8 +4,11 @@ test('interface and approved icons',async({page,context},info)=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:8080/');
  await expect(page.locator('#orb')).toBeVisible();
- await expect(page.locator('#chat .msg')).toHaveCount(3,{timeout:9000});
- await expect(page.locator('#chat .msg')).toHaveText(['Вітаю!','Я ЕФІР, ваш персональний технолог.','Чим можу вам допомогти?']);
+ await expect(page.locator('#chat .greeting-line')).toHaveCount(3,{timeout:9000});
+ await expect(page.locator('#chat .greeting-line')).toHaveText(['Вітаю!','Я ЕФІР, ваш персональний технолог.','Чим можу вам допомогти?']);
+ await expect(page.locator('#chat .greeting')).toHaveCount(1);
+ await expect(page.locator('#chat .greeting > .greeting-line')).toHaveCount(3);
+ const spacing=await page.locator('.greeting').evaluate(el=>{const a=el.children[0].getBoundingClientRect(),b=el.children[1].getBoundingClientRect();return {gap:b.top-a.bottom,lineHeight:parseFloat(getComputedStyle(el).lineHeight),fontSize:parseFloat(getComputedStyle(el).fontSize)}});expect(Math.abs(spacing.gap)).toBeLessThan(1);expect(spacing.lineHeight/spacing.fontSize).toBeCloseTo(1.4,1);
  await expect(page.locator('.actions')).toHaveCount(0);
  const orb=await page.locator('#orb').boundingBox();expect(Math.abs(orb.width-orb.height)).toBeLessThan(1);
  await page.screenshot({path:info.outputPath('home.png'),animations:'disabled'});
@@ -38,7 +41,7 @@ test('touch drawer follows finger',async({page,context},info)=>{
 
 test('approved layout and attachment motion',async({page})=>{
  await page.goto('http://127.0.0.1:8080/');
- await expect(page.locator('#chat .msg')).toHaveCount(3,{timeout:9000});
+ await expect(page.locator('#chat .greeting-line')).toHaveCount(3,{timeout:9000});
  await expect(page.locator('#orb')).toHaveCSS('opacity','1');
  const v=page.viewportSize(), orb=await page.locator('#orb').boundingBox(), chat=await page.locator('#chat').boundingBox(), composer=await page.locator('.composer').boundingBox();
  expect(Math.abs(orb.width-orb.height)).toBeLessThan(1);

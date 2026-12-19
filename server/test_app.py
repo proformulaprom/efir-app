@@ -34,6 +34,18 @@ class ServerTest(unittest.TestCase):
         self.assertNotIn("instructions",public)
         self.assertNotIn("budget_usd",public)
         self.assertEqual(self.request("/api/v1/admin/config",dict(config,budget_usd=-1),True)[0],400)
+    def test_test_provider(self):
+        config = dict(app.DEFAULT, provider="test", model="test-v1")
+        self.assertEqual(self.request("/api/v1/admin/config",config,True)[0],200)
+        status, body = self.request("/api/v1/chat",{"text":"hello"})
+        self.assertEqual(status,200)
+        result = json.loads(body)
+        self.assertTrue(result["simulated"])
+        self.assertEqual(result["cost_usd"],"0")
+        self.assertEqual(result["provider"],"test")
+        self.assertEqual(self.request("/api/v1/chat",{"text":""})[0],400)
+        self.assertEqual(self.request("/api/v1/admin/config",app.DEFAULT,True)[0],200)
+        self.assertEqual(self.request("/api/v1/chat",{"text":"hello"})[0],503)
     def test_routes(self):
         for path in ("/","/studio","/api/v1/health"):
             self.assertEqual(self.request(path)[0],200)

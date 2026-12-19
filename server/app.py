@@ -3,19 +3,29 @@ import os, json, hmac, secrets, sqlite3
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from contextlib import closing
+from intelligence import Router, Request, Message, TestProvider, ProviderUnavailable
+router = Router()
+router.register(TestProvider())
 
 DB = Path(os.environ.get("EFIR_DB", "efir-local.sqlite3"))
 TOKEN = os.environ.get("EFIR_ADMIN_TOKEN") or secrets.token_urlsafe(32)
-DEFAULT = {"model": "", "instructions": "", "budget_usd": 20, "voice": {"engine": "browser", "gender": "male", "fallback": True}}
+DEFAULT = {"provider": "disabled", "model": "", "instructions": "", "budget_usd": 20, "voice": {"engine": "browser", "gender": "male", "fallback": True}}
 def connect():
     db = sqlite3.connect(DB)
     db.execute("CREATE TABLE IF NOT EXISTS config (version INTEGER PRIMARY KEY, data TEXT NOT NULL)")
     db.execute("INSERT OR IGNORE INTO config VALUES (1, ?)", (json.dumps(DEFAULT),))
     return db
 
+def normalize(data):
+    return {**DEFAULT, **data}
+
 def validate(data):
     if not isinstance(data, dict) or set(data) != set(DEFAULT):
         raise ValueError("invalid config")
+    if data["provider"] not in ("disabled", "test", "openai"):
+        raise ValueError("invalid provider")
+    if data["provider"] == "test" and (not isinstance(data["model"],str) or not data["model"].strip()):
+        raise ValueError("missing model")
     if not isinstance(data["model"], str) or len(data["model"]) > 120 or not isinstance(data["instructions"], str) or len(data["instructions"]) > 20000:
         raise ValueError("invalid model or instructions")
     b = data["budget_usd"]
@@ -57,11 +67,25 @@ class Handler(BaseHTTPRequestHandler):
             if not self.authorized(): return self.reply(401, {"error":"unauthorized"})
             with closing(connect()) as db, db:
                 version, data = db.execute("SELECT version,data FROM config ORDER BY version DESC LIMIT 1").fetchone()
-            return self.reply(200, {"version":version,"config":json.loads(data)})
+            return self.reply(200, {"version":version,"config":normalize(json.loads(data))})
         self.reply(404, {"error":"not_found"})
     def do_POST(self):
         if self.path == "/api/v1/chat":
-            return self.reply(503, {"error":"ai_not_connected"})
+            try:
+                size = int(self.headers.get("Content-Length","0"))
+                if not 0 < size <= 65536: raise ValueError("invalid size")
+                payload = json.loads(self.rfile.read(size))
+                message = payload["text"]
+                if not isinstance(message,str) or not message.strip() or len(message)>16000: raise ValueError("invalid text")
+                with closing(connect()) as db, db:
+                    config = normalize(json.loads(db.execute("SELECT data FROM config ORDER BY version DESC LIMIT 1").fetchone()[0]))
+                if config["provider"] != "test": return self.reply(503, {"error":"ai_not_connected"})
+                result = router.generate(Request((Message("user",message),),config["model"],config["instructions"]),config["provider"])
+                return self.reply(200, {"text":result.text,"simulated":result.simulated,"provider":result.provider,"cost_usd":result.cost_usd})
+            except (ValueError, TypeError, KeyError, AttributeError):
+                return self.reply(400, {"error":"invalid_request"})
+            except ProviderUnavailable:
+                return self.reply(503, {"error":"provider_unavailable"})
         if self.path != "/api/v1/admin/config": return self.reply(404, {"error":"not_found"})
         if not self.authorized(): return self.reply(401, {"error":"unauthorized"})
         try:

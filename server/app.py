@@ -2,6 +2,7 @@
 import os, json, hmac, secrets, sqlite3
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
+from contextlib import closing
 
 DB = Path(os.environ.get("EFIR_DB", "efir-local.sqlite3"))
 TOKEN = os.environ.get("EFIR_ADMIN_TOKEN") or secrets.token_urlsafe(32)
@@ -39,21 +40,28 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/v1/health":
             return self.reply(200, {"version":"0.35.0", "mode":"local", "ai_connected":False})
-        if self.path == "/studio":
-            body = Path(__file__).with_name("studio.html").read_bytes()
+        if self.path in ("/", "/studio"):
+            root = Path(__file__).resolve().parent
+            body = (root / "studio.html" if self.path == "/studio" else root.parent / "index.html").read_bytes()
             self.send_response(200)
             self.send_header("Content-Type","text/html; charset=utf-8")
             self.send_header("Cache-Control","no-store")
             self.send_header("Content-Length",str(len(body)))
             self.end_headers()
             return self.wfile.write(body)
+        if self.path == "/api/v1/client/config":
+            with closing(connect()) as db, db:
+                version, data = db.execute("SELECT version,data FROM config ORDER BY version DESC LIMIT 1").fetchone()
+            return self.reply(200, {"version":version,"voice":json.loads(data)["voice"],"ai_connected":False})
         if self.path == "/api/v1/admin/config":
             if not self.authorized(): return self.reply(401, {"error":"unauthorized"})
-            with connect() as db:
+            with closing(connect()) as db, db:
                 version, data = db.execute("SELECT version,data FROM config ORDER BY version DESC LIMIT 1").fetchone()
             return self.reply(200, {"version":version,"config":json.loads(data)})
         self.reply(404, {"error":"not_found"})
     def do_POST(self):
+        if self.path == "/api/v1/chat":
+            return self.reply(503, {"error":"ai_not_connected"})
         if self.path != "/api/v1/admin/config": return self.reply(404, {"error":"not_found"})
         if not self.authorized(): return self.reply(401, {"error":"unauthorized"})
         try:
@@ -61,7 +69,7 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= 65536: raise ValueError("invalid size")
             data = json.loads(self.rfile.read(size))
             validate(data)
-            with connect() as db:
+            with closing(connect()) as db, db:
                 db.execute("INSERT INTO config(data) VALUES (?)",(json.dumps(data),))
             self.reply(200, {"saved":True})
         except (ValueError, TypeError, KeyError, UnicodeError):
